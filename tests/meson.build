@@ -55,6 +55,7 @@ test_table = [
   {'name': 'preview-metadata', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'clipboard', 'deps': [clipboard_dep, dependency('wayland-server')], 'env': gio_env},
   {'name': 'file-payload', 'deps': [clipboard_dep], 'env': gio_env},
+  {'name': 'portal-file-transfer', 'deps': [clipboard_dep]},
   {'name': 'browser-actions', 'deps': [browser_dep, ui_dep, config_dep], 'env': gio_env},
   {'name': 'file-grid-layout', 'deps': [browser_dep, ui_dep], 'env': gio_env},
   {'name': 'empty-trash-service', 'deps': [operations_dep, event_loop_dep], 'env': gio_env},

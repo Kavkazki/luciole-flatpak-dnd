@@ -63,6 +63,8 @@ Drop files on a folder, or anywhere in the destination pane to use the folder sh
 
 The menu offers **Create Link Here** for native folders and within one mounted SFTP server. These are symbolic links, not copies. Cross-server links and SMB or WebDAV links are unavailable, see [network folders](network.md).
 
+Sandboxed applications, such as Flatpak apps, also receive the dragged files through the XDG document portal, so they can read files outside their own filesystem permissions. The export is read-only, so a move into such an application leaves the originals in place. Symlinks, Trash and remote locations are still offered as URIs only.
+
 With exactly one supported archive dropped on a native folder, **Extract Here** extracts into a new folder named after the archive. **Move into New Folder…** asks for a name, creates the folder and moves the files into it; the folder stays if the move fails. Dragging a folder into Places pins it. Dropping on Trash is covered in [trash](trash.md).
 
 ## Drop from an archive application

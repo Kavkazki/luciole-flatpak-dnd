@@ -350,6 +350,7 @@ wayland_client = dependency('wayland-client')
 clipboard_lib = static_library('luciole-clipboard',
   files(
     'src/clipboard/file_payload.cpp',
+    'src/clipboard/portal_file_transfer.cpp',
     'src/clipboard/text_clipboard.cpp',
   ),
   include_directories: src_inc,

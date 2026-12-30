@@ -1,5 +1,6 @@
 #include "clipboard/text_clipboard.h"
 
+#include "clipboard/portal_file_transfer.h"
 #include "fs/gio_interop.h"
 #include "fs/location.h"
 #include "i18n/i18n.h"
@@ -184,6 +185,21 @@ namespace {
     ::close(std::exchange(pipe.fd, -1));
     g_task_return_boolean(task, pipe.valid);
   }
+
+  // Advertises a document portal transfer beside the URI list so sandboxed receivers can read the files.
+  // Only local paths the portal can export qualify; anything else keeps the plain URI list behavior.
+  std::optional<std::string> exportPortalTransfer(const std::vector<luciole::Location>& locations) {
+    std::vector<std::string> paths;
+    paths.reserve(locations.size());
+    for (const auto& location : locations) {
+      auto path = location.nativePath();
+      if (!path) {
+        return std::nullopt;
+      }
+      paths.push_back(std::move(*path));
+    }
+    return luciole::beginPortalTransfer(paths);
+  }
 } // namespace
 
 struct luciole::WaylandTextClipboard::State : std::enable_shared_from_this<State> {
@@ -213,6 +229,8 @@ struct luciole::WaylandTextClipboard::State : std::enable_shared_from_this<State
     bool accepted = false;
     DeferredFileDrag requestFiles = nullptr;
     std::function<void(bool)> retired = nullptr;
+    // XDG document portal transfer key, stopped when this source retires.
+    std::string portalTransfer;
     std::vector<std::shared_ptr<PipeTransfer>> pendingFiles;
     std::shared_ptr<int> lifetime = std::make_shared<int>(0);
 
@@ -375,9 +393,13 @@ struct luciole::WaylandTextClipboard::State : std::enable_shared_from_this<State
     }
     auto finished = std::move(found->second.finished);
     auto retired = std::move(found->second.retired);
+    auto portalTransfer = std::move(found->second.portalTransfer);
     const bool dropped = found->second.dropped;
     sources.erase(found);
     wl_data_source_destroy(source);
+    if (!portalTransfer.empty()) {
+      stopPortalTransfer(portalTransfer);
+    }
     if (retired) {
       retired(dropped);
     }
@@ -496,6 +518,9 @@ struct luciole::WaylandTextClipboard::State : std::enable_shared_from_this<State
         || !origin
         || pressSerial == 0
         || std::ranges::any_of(sources, [](const auto& item) { return item.second.drag && !item.second.dropped; })) {
+      if (!value.portalTransfer.empty()) {
+        stopPortalTransfer(value.portalTransfer);
+      }
       return false;
     }
     value.drag = true;
@@ -920,6 +945,7 @@ void luciole::WaylandTextClipboard::setClipboardText(std::string text) {
       {.data = {{"text/plain;charset=utf-8", text}, {"text/plain", text}},
        .finished = {},
        .files = {},
+       .portalTransfer = {},
        .pendingFiles = {}}
   );
   state.discard(std::exchange(state.selected, nullptr));
@@ -1096,11 +1122,18 @@ bool luciole::WaylandTextClipboard::startDrag(
   if (!bytes) {
     return false;
   }
+  auto portalTransfer = exportPortalTransfer(payload.locations);
+  std::string portalKey = portalTransfer ? std::move(*portalTransfer) : std::string{};
+  std::unordered_map<std::string, std::string> data{{std::string(kUriListMime), std::move(*bytes)}};
+  if (!portalKey.empty()) {
+    data.emplace(std::string(kPortalFileTransferMime), portalKey);
+  }
   return m_state->beginDrag(
-      {.data = {{std::string(kUriListMime), std::move(*bytes)}},
+      {.data = std::move(data),
        .finished = std::move(finished),
        .files = std::move(payload),
        .actionChanged = std::move(actionChanged),
+       .portalTransfer = std::move(portalKey),
        .pendingFiles = {}},
       origin, pressSerial, image, forcedAction
   );
@@ -1120,6 +1153,7 @@ bool luciole::WaylandTextClipboard::startDeferredDrag(
        .actionChanged = std::move(actionChanged),
        .requestFiles = std::move(request),
        .retired = std::move(retired),
+       .portalTransfer = {},
        .pendingFiles = {}},
       origin, pressSerial, image, DragAction::Copy
   );
